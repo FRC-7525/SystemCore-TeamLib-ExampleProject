@@ -2,27 +2,21 @@ package first.subsystems.Coraler;
 
 import org.team7525.subsystem.SubsystemStates;
 import org.wpilib.units.measure.Voltage;
+import first.subsystems.Coraler.CoralerConstants.OutputVoltageConfiguration;
+import lombok.Getter;
 
 public enum CoralerStates implements SubsystemStates {
-    IDLE(CoralerConstants.VoltageConfiguration.IDLE_VOLTAGE),
-    INTAKING(CoralerConstants.VoltageConfiguration.INTAKING_VOLTAGE),
-    OUTTAKING(CoralerConstants.VoltageConfiguration.OUTTAKING_VOLTAGE),
-    HOLDING(CoralerConstants.VoltageConfiguration.HOLDING_VOLTAGE);
+    IDLE(OutputVoltageConfiguration.IDLE_VOLTAGE),
+    INTAKING(OutputVoltageConfiguration.INTAKING_VOLTAGE),
+    OUTTAKING(OutputVoltageConfiguration.OUTTAKING_VOLTAGE),
+    HOLDING(OutputVoltageConfiguration.HOLDING_VOLTAGE),
+    VOLTAGE_OVERRIDE(OutputVoltageConfiguration.IDLE_VOLTAGE);
 
-    private final Voltage voltage;
-    private final String stateString;
+    private @Getter final Voltage voltage;
+    private @Getter final String stateString;
 
     private CoralerStates(Voltage voltage) {
         this.voltage = voltage;
         this.stateString = this.name();
-    }
-
-    @Override
-    public String getStateString() {
-        return stateString;
-    }
-
-    public Voltage getVoltage() {
-        return voltage;
     }
 }

@@ -7,7 +7,7 @@ import org.wpilib.units.measure.Voltage;
 
 import com.ctre.phoenix6.CANBus;
 
-public class CoralerConstants {
+public final class CoralerConstants {
 	public static final String SUBSYSTEM_NAME = "Coraler";
 
 	public static final class ElectricalConfiguration {
@@ -17,7 +17,7 @@ public class CoralerConstants {
 		public static final boolean BEAM_BREAK_ACTIVE_LOW = true;
 	}
 
-	public static final class VoltageConfiguration {
+	public static final class OutputVoltageConfiguration {
 		public static final Voltage INTAKING_VOLTAGE = Volts.of(8.0);
 		public static final Voltage OUTTAKING_VOLTAGE = Volts.of(-8.0);
 		public static final Voltage HOLDING_VOLTAGE = Volts.of(1.0);

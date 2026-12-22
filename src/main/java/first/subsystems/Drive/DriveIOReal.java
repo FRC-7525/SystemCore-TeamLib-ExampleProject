@@ -4,6 +4,11 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveModulePosition;
 import com.ctre.phoenix6.swerve.SwerveRequest;
+import com.ctre.phoenix6.configs.Slot0Configs;
+import static first.GlobalConstants.CAN_TIMEOUT;
+import static first.GlobalConstants.MAX_CAN_RETRIES;
+import static org.wpilib.units.Units.Seconds;
+import org.team7525.io.PhoenixUtil;
 import org.wpilib.math.geometry.Rotation2d;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,9 +38,10 @@ public class DriveIOReal implements DriveIO {
     private SwerveRequest.FieldCentric fieldRelative = new SwerveRequest.FieldCentric();
     private SwerveRequest.FieldCentricFacingAngle fieldRelativeFacing = new SwerveRequest.FieldCentricFacingAngle();
     // TODO: Tune heading gains on the robot; zero gains disable snake-drive heading correction.
-    private static final double SNAKE_HEADING_KP = 0.0;
-    private static final double SNAKE_HEADING_KI = 0.0;
-    private static final double SNAKE_HEADING_KD = 0.0;
+    private double snakeHeadingKP = 0.0;
+    private double snakeHeadingKI = 0.0;
+    private double snakeHeadingKD = 0.0;
+    private final SwerveRequest.SysIdSwerveTranslation sysIdTranslation = new SwerveRequest.SysIdSwerveTranslation();
 
     public DriveIOReal() {
         drivetrain = new TunerSwerveDrivetrain(DrivetrainConstants, FrontLeft, FrontRight, BackLeft, BackRight);
@@ -66,6 +72,7 @@ public class DriveIOReal implements DriveIO {
     }
 
     @Override
+    @SuppressWarnings("WPILib.CoroutineYieldInLoop")
     public void updateInputs(DriveIOInputsAutoLogged inputs) {
         List<OdometrySample> samples = new ArrayList<>();
 
@@ -118,6 +125,42 @@ public class DriveIOReal implements DriveIO {
 
     @Override
     public void driveFieldRelativeFacing(ChassisVelocities velocities, Rotation2d facing) {
-        drivetrain.setControl(fieldRelativeFacing.withVelocityX(velocities.vx).withVelocityY(velocities.vy).withHeadingPID(SNAKE_HEADING_KP, SNAKE_HEADING_KI, SNAKE_HEADING_KD).withTargetDirection(facing));
+        drivetrain.setControl(fieldRelativeFacing.withVelocityX(velocities.vx).withVelocityY(velocities.vy).withHeadingPID(snakeHeadingKP, snakeHeadingKI, snakeHeadingKD).withTargetDirection(facing));
     }    
+
+    @Override
+    public void driveSysId(double voltage) {
+        drivetrain.setControl(sysIdTranslation.withVolts(voltage));
+    }
+
+    @Override
+    public void setDriveGains(double kP, double kI, double kD, double kS, double kV, double kA) {
+        applyDriveGains(drivetrain.getModule(0).getDriveMotor(), kP, kI, kD, kS, kV, kA);
+        applyDriveGains(drivetrain.getModule(1).getDriveMotor(), kP, kI, kD, kS, kV, kA);
+        applyDriveGains(drivetrain.getModule(2).getDriveMotor(), kP, kI, kD, kS, kV, kA);
+        applyDriveGains(drivetrain.getModule(3).getDriveMotor(), kP, kI, kD, kS, kV, kA);
+    }
+
+    @Override
+    public void setSteerGains(double kP, double kI, double kD, double kS, double kV, double kA) {
+        applySteerGains(drivetrain.getModule(0).getSteerMotor(), kP, kI, kD, kS, kV, kA);
+        applySteerGains(drivetrain.getModule(1).getSteerMotor(), kP, kI, kD, kS, kV, kA);
+        applySteerGains(drivetrain.getModule(2).getSteerMotor(), kP, kI, kD, kS, kV, kA);
+        applySteerGains(drivetrain.getModule(3).getSteerMotor(), kP, kI, kD, kS, kV, kA);
+    }
+
+    private void applyDriveGains(com.ctre.phoenix6.hardware.TalonFX motor, double kP, double kI, double kD, double kS, double kV, double kA) {
+        PhoenixUtil.tryUntilOk(MAX_CAN_RETRIES, () -> motor.getConfigurator().apply(new Slot0Configs().withKP(kP).withKI(kI).withKD(kD).withKS(kS).withKV(kV).withKA(kA), CAN_TIMEOUT.in(Seconds)));
+    }
+
+    private void applySteerGains(com.ctre.phoenix6.hardware.TalonFX motor, double kP, double kI, double kD, double kS, double kV, double kA) {
+        PhoenixUtil.tryUntilOk(MAX_CAN_RETRIES, () -> motor.getConfigurator().apply(new Slot0Configs().withKP(kP).withKI(kI).withKD(kD).withKS(kS).withKV(kV).withKA(kA), CAN_TIMEOUT.in(Seconds)));
+    }
+
+    @Override
+    public void setSnakeHeadingGains(double kP, double kI, double kD) {
+        snakeHeadingKP = kP;
+        snakeHeadingKI = kI;
+        snakeHeadingKD = kD;
+    }
 }

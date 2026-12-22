@@ -2,11 +2,13 @@ package first.subsystems.Passthrough;
 
 import static org.wpilib.units.Units.Volts;
 
+import org.team7525.util.Zeros;
+
 public class PassthroughIOSim implements PassthroughIO {
-    private double commandedVoltage = 0.0;
+    private double commandedVoltage = Zeros.ZERO_DOUBLE;
 
     @Override
-    public void updateInputs(PassthroughIOInputsAutoLogged inputs, double dt) {
+    public void updateInputs(PassthroughIOInputsAutoLogged inputs) {
         inputs.motorConnected = true;
         inputs.appliedVoltageVolts = commandedVoltage;
     }

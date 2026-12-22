@@ -28,7 +28,7 @@ public class ElevatorIOSim extends ElevatorIOReal {
         elevatorSim = new SimpleElevatorSim(
             GEARBOX, // Motors
             GEAR_RATIO,
-            CARIAGE_MASS,
+            CARRIAGE_MASS,
             DRUM_RADIUS,
             MIN_HEIGHT,
             MAX_HEIGHT,
@@ -61,12 +61,16 @@ public class ElevatorIOSim extends ElevatorIOReal {
             elevatorFollowerMotorSimState.getTorqueCurrentMeasure().in(Amps),
             ZERO_DOUBLE
         );
+        deviceAlerts.report();
     }
 
     @Override
-    public void computeOutputs() {
-        super.computeOutputs();
+    public void logSimulation() {
         Logger.recordOutput(SUBSYSTEM_NAME + "/Mechanism2d", elevatorSim.getMechanism2d());
+        var poses = elevatorSim.getStagePoses();
+        for (int index = 0; index < poses.size(); index++) {
+            Logger.recordOutput(SUBSYSTEM_NAME + "/Pose" + index, poses.get(index));
+        }
     }
 
     private void startSimThread() {

@@ -1,6 +1,16 @@
 {
   "java.configuration.updateBuildConfiguration": "automatic",
   "java.server.launchMode": "Standard",
+  "java.import.gradle.enabled": true,
+  "java.import.gradle.wrapper.enabled": true,
+  "java.project.sourcePaths": [
+    "src/main/java",
+    "src/test/java",
+    "build/generated/sources/annotationProcessor/java/main"
+  ],
+  "java.import.exclusions": [
+    "**/bin/**"
+  ],
   "files.exclude": {
     "**/.git": true,
     "**/.svn": true,
@@ -26,7 +36,7 @@
     },
   ],
   "java.test.defaultConfig": "WPIlibUnitTests",
-  "java.import.gradle.annotationProcessing.enabled": false,
+  "java.import.gradle.annotationProcessing.enabled": true,
   "java.completion.favoriteStaticMembers": [
     "org.junit.Assert.*",
     "org.junit.Assume.*",

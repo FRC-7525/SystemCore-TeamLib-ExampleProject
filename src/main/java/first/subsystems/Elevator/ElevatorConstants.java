@@ -9,6 +9,7 @@ import static org.wpilib.units.Units.Rotations;
 import static org.wpilib.units.Units.RotationsPerSecond;
 import static org.wpilib.units.Units.Seconds;
 import static org.wpilib.units.Units.Kilograms;
+import static first.GlobalConstants.BASE_CONFIG;
 
 import org.team7525.controlConstants.FFConstants;
 import org.team7525.controlConstants.MotionMagicConstants;
@@ -33,12 +34,9 @@ import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.configs.MotorOutputConfigs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.signals.GravityTypeValue;
-import static first.GlobalConstants.BASE_CONFIG;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState.MotorType;
-
-import first.GlobalConstants;
 
 public final class ElevatorConstants {
     public static final String SUBSYSTEM_NAME = "Elevator";
@@ -60,7 +58,7 @@ public final class ElevatorConstants {
 
     public static final class MechanicalConfiguration {
         public static final DCMotor GEARBOX = DCMotor.getKrakenX60Foc(2);
-        public static final Mass CARIAGE_MASS = Kilograms.of(5);
+        public static final Mass CARRIAGE_MASS = Kilograms.of(5);
         public static final GearRatio GEAR_RATIO = new GearRatio(11.0); // 11:1
         public static final Distance DRUM_RADIUS = Inches.of(1);
         public static final Per<DistanceUnit, AngleUnit> ROTATION_TO_LINEAR_CONVERSION = Meters.per(Rotations).ofNative(2 * Math.PI * DRUM_RADIUS.in(Meters) / GEAR_RATIO.getReduction());
@@ -74,9 +72,15 @@ public final class ElevatorConstants {
     
     public static final class ControlsConfiguration {
         // TODO: Tune and set production PID gains before operating the elevator on the robot.
-        public static final PIDConstants PID_CONSTANTS = new PIDConstants(SUBSYSTEM_NAME, 0.0, 0.0, 0.0, GlobalConstants.TUNE_MODE);
-        public static final FFConstants FF_CONSTANTS = new FFConstants(SUBSYSTEM_NAME, 0.127, 0.065, 0.0, 0.079589, GlobalConstants.TUNE_MODE);
-        public static final MotionMagicConstants MOTION_MAGIC_CONSTANTS = new MotionMagicConstants(SUBSYSTEM_NAME, 11, 11, 0.0, 0.0, 0.0, GlobalConstants.TUNE_MODE);
+        public static final PIDConstants PID_CONSTANTS = new PIDConstants(SUBSYSTEM_NAME, 0.0, 0.0, 0.0, true);
+        public static final FFConstants FF_CONSTANTS = new FFConstants(SUBSYSTEM_NAME, 0.127, 0.065, 0.0, 0.079589, true);
+        public static final double DEBOUNCE_TIME = 0.1; // seconds
+        public static final MotionMagicConstants MOTION_MAGIC_CONSTANTS = new MotionMagicConstants(SUBSYSTEM_NAME, 11, 11, 0.0, 0.0, 0.0, true);
+        public static final class SysIDConstants {
+            public static final double RAMP_RATE_VOLTS_PER_SECOND = 1.0;
+            public static final double STEP_VOLTS = 7.0;
+            public static final double TIMEOUT_SECONDS = 10.0;
+        }
 
         public static TalonFXConfiguration LEADER_CONFIG = BASE_CONFIG.clone()
             .withMotorOutput(

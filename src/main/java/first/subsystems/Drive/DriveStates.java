@@ -2,29 +2,24 @@ package first.subsystems.Drive;
 
 import org.team7525.subsystem.SubsystemStates;
 
+import lombok.Getter;
+
 public enum DriveStates implements SubsystemStates{
-    DISABLED(() -> Drive.getInstance().stop()),
-    MANUAL_OPEN_LOOP_FIELD(() -> {Drive.getInstance().runFieldRelativeOpenLoopManual();}),
-    MANUAL_OPEN_LOOP_ROBOT(() -> {Drive.getInstance().runRobotRelativeOpenLoopManual();}),
-    AUTONOMOUS(() -> {/* DO NOTHING */}),
-    AUTO_ALIGN(() -> {/* DO NOTHING */}),
-    PRECISION_MANUAL_OPEN_LOOP_FIELD(() -> {Drive.getInstance().runPrecisionManual();}),
-    SNAKE_DRIVE_MANUAL(() -> {Drive.getInstance().runSnakeDriveManual();});
+    DISABLED,
+    MANUAL_OPEN_LOOP_FIELD,
+    MANUAL_OPEN_LOOP_ROBOT,
+    AUTONOMOUS,
+    AUTO_ALIGN,
+    PRECISION_MANUAL_OPEN_LOOP_FIELD,
+    SNAKE_DRIVE_MANUAL,
+    SYSID_QUASISTATIC_FORWARD,
+    SYSID_QUASISTATIC_REVERSE,
+    SYSID_DYNAMIC_FORWARD,
+    SYSID_DYNAMIC_REVERSE;
 
-    private final String stateString;
-    private final Runnable runnable;
+    private @Getter final String stateString;
 
-    private DriveStates(Runnable runnable) {
+    private DriveStates() {
         this.stateString = this.name();
-        this.runnable = runnable;
-    }
-
-    @Override
-    public String getStateString() {
-        return stateString;
-    }
-
-    public void runState() {
-        runnable.run();
     }
 }

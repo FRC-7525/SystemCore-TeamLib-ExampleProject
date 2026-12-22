@@ -1,48 +1,35 @@
 package first.subsystems.Elevator;
 
-import static org.wpilib.units.Units.MetersPerSecond;
 import static first.subsystems.Elevator.ElevatorConstants.SetpointConfiguration.*;
 import org.team7525.subsystem.SubsystemStates;
 import org.wpilib.units.measure.Distance;
-import org.wpilib.units.measure.LinearVelocity;
+
+import lombok.Getter;
 
 public enum ElevatorStates implements SubsystemStates {
-    IDLE(L1_HEIGHT, MetersPerSecond.of(0)),
-    L1(L1_HEIGHT, MetersPerSecond.of(0)),
-    L2(L2_HEIGHT, MetersPerSecond.of(0)),
-    L3(L3_HEIGHT, MetersPerSecond.of(0)),
-    L4(L4_HEIGHT, MetersPerSecond.of(0)),
+    IDLE(L1_HEIGHT),
+    L1(L1_HEIGHT),
+    L2(L2_HEIGHT),
+    L3(L3_HEIGHT),
+    L4(L4_HEIGHT),
     ZEROING(),
     MANUAL_CONTROL(),
-    SYSID();
+    SETPOINT_OVERRIDE(),
+    SYSID_QUASISTATIC_FORWARD(),
+    SYSID_QUASISTATIC_REVERSE(),
+    SYSID_DYNAMIC_FORWARD(),
+    SYSID_DYNAMIC_REVERSE();
 
-    private final String stateString;
-    private final Distance distance;
-    private final LinearVelocity linearVelocity;
+    private @Getter final String stateString;
+    private @Getter final Distance distance;
 
-    ElevatorStates(Distance distance, LinearVelocity linearVelocity) { // TODO: Why LinearVelocity?
+    ElevatorStates(Distance distance) {
         this.distance = distance;
-        this.linearVelocity = linearVelocity;
         this.stateString = this.name();
     }
 
     ElevatorStates() {
         this.distance = null;
-        this.linearVelocity = null;
         this.stateString = this.name();
     }
-
-    public Distance getDistance() {
-        return this.distance;
-    }
-
-    public LinearVelocity getLinearVelocity() {
-        return this.linearVelocity;
-    }
-
-    @Override
-    public String getStateString() {
-        return this.stateString;
-    }
-    
 }

@@ -19,6 +19,4 @@ public final class PassthroughConstants {
         public static final Voltage INTAKING_VOLTAGE = Volts.of(6.0);
         public static final Voltage IDLE_VOLTAGE = Volts.of(0.0);
     }
-
-    private PassthroughConstants() {}
 }

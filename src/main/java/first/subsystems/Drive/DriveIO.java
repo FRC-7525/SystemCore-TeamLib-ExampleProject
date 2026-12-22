@@ -8,8 +8,6 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveModulePosition;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 
-import com.google.errorprone.annotations.ForOverride;
-
 public interface DriveIO {
     @AutoLog
     public static class DriveIOInputs {
@@ -40,7 +38,10 @@ public interface DriveIO {
 
     public default void driveFieldRelative(ChassisVelocities velocities) {}
 
-    @ForOverride
     public default void driveFieldRelativeFacing(ChassisVelocities velocities, Rotation2d facing) {}
+    public default void driveSysId(double voltage) {}
+    public default void setDriveGains(double kP, double kI, double kD, double kS, double kV, double kA) {}
+    public default void setSteerGains(double kP, double kI, double kD, double kS, double kV, double kA) {}
+    public default void setSnakeHeadingGains(double kP, double kI, double kD) {}
 
 }

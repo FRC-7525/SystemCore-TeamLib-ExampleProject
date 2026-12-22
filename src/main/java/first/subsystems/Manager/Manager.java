@@ -1,67 +1,77 @@
 package first.subsystems.Manager;
 
+import java.util.function.BooleanSupplier;
+
 import org.team7525.subsystem.RogueSubsystem;
+import org.team7525.subsystem.opmodes.OpModeContext;
+
+import first.GlobalConstants.Controllers;
 import first.subsystems.Coraler.Coraler;
 import first.subsystems.Elevator.Elevator;
 import first.subsystems.Passthrough.Passthrough;
-import first.GlobalConstants.Controllers;
+import static first.subsystems.Manager.ManagerConstants.SUBSYSTEM_NAME;
 
+/**
+ * Coordinates the normal scoring state machine. Test-control states are handled by TestControls,
+ * and the triggers below are scoped to the Competition OpMode.
+ */
 public class Manager extends RogueSubsystem<ManagerStates> {
     private static Manager instance;
     private ManagerStates requestedScoringState = ManagerStates.TRANSITION_L1;
     private boolean idleOverridePressed;
 
     private Manager() {
-        super("Manager", ManagerStates.IDLE);
+        super(SUBSYSTEM_NAME, ManagerStates.IDLE);
         setupTriggers();
     }
 
     public static Manager getInstance() {
-        if (instance == null) {
-            instance = new Manager();
-        }
+        if (instance == null) instance = new Manager();
         return instance;
     }
 
     @Override
     public void periodic() {
-        // Driver L1 is the global idle override; it does not share the SysId controls.
         idleOverridePressed = Controllers.DRIVER_CONTROLLER.getL1ButtonPressed();
-        if (idleOverridePressed) {
-            forceIdle();
-        }
+        if (idleOverridePressed) setState(ManagerStates.IDLE);
         updateRequestedScoringState();
         super.periodic();
     }
 
-    public void forceIdle() {
-        setState(ManagerStates.IDLE);
-    }
-    
     @Override
     protected void runDefaultState() {
+        if (TestControls.getInstance().isActive()) return;
+
+        if (!OpModeContext.isActive(OpModeContext.Scope.COMPETITION)) {
+            if (getState() != ManagerStates.IDLE) setState(ManagerStates.IDLE);
+            Coraler.getInstance().setState(ManagerStates.IDLE.getCoralerState());
+            Passthrough.getInstance().setState(ManagerStates.IDLE.getPassthroughState());
+            Elevator.getInstance().setState(ManagerStates.IDLE.getElevatorState());
+            return;
+        }
+
         Coraler.getInstance().setState(getState().getCoralerState());
         Passthrough.getInstance().setState(getState().getPassthroughState());
         Elevator.getInstance().setState(getState().getElevatorState());
     }
 
     public void setupTriggers() {
-        addTrigger(ManagerStates.IDLE, ManagerStates.INTAKING,
+        addScopedTrigger(ManagerStates.IDLE, ManagerStates.INTAKING,
             () -> !idleOverridePressed
                 && Controllers.DRIVER_CONTROLLER.getCrossButtonPressed());
-        addTrigger(ManagerStates.INTAKING, ManagerStates.IDLE,
+        addScopedTrigger(ManagerStates.INTAKING, ManagerStates.IDLE,
             Controllers.DRIVER_CONTROLLER::getCrossButtonPressed);
 
-        addTrigger(ManagerStates.INTAKING, ManagerStates.TRANSITION_L1,
+        addScopedTrigger(ManagerStates.INTAKING, ManagerStates.TRANSITION_L1,
             () -> Coraler.getInstance().isBeamBreakDetected()
                 && requestedScoringState == ManagerStates.TRANSITION_L1);
-        addTrigger(ManagerStates.INTAKING, ManagerStates.TRANSITION_L2,
+        addScopedTrigger(ManagerStates.INTAKING, ManagerStates.TRANSITION_L2,
             () -> Coraler.getInstance().isBeamBreakDetected()
                 && requestedScoringState == ManagerStates.TRANSITION_L2);
-        addTrigger(ManagerStates.INTAKING, ManagerStates.TRANSITION_L3,
+        addScopedTrigger(ManagerStates.INTAKING, ManagerStates.TRANSITION_L3,
             () -> Coraler.getInstance().isBeamBreakDetected()
                 && requestedScoringState == ManagerStates.TRANSITION_L3);
-        addTrigger(ManagerStates.INTAKING, ManagerStates.TRANSITION_L4,
+        addScopedTrigger(ManagerStates.INTAKING, ManagerStates.TRANSITION_L4,
             () -> Coraler.getInstance().isBeamBreakDetected()
                 && requestedScoringState == ManagerStates.TRANSITION_L4);
 
@@ -74,6 +84,13 @@ public class Manager extends RogueSubsystem<ManagerStates> {
         addScoringTriggers(ManagerStates.SCORING_L2);
         addScoringTriggers(ManagerStates.SCORING_L3);
         addScoringTriggers(ManagerStates.SCORING_L4);
+    }
+
+    private void addScopedTrigger(ManagerStates start, ManagerStates end, BooleanSupplier condition) {
+        addTrigger(start, end, () ->
+            !TestControls.getInstance().isActive()
+                && OpModeContext.isActive(OpModeContext.Scope.COMPETITION)
+                && condition.getAsBoolean());
     }
 
     private void updateRequestedScoringState() {
@@ -89,27 +106,27 @@ public class Manager extends RogueSubsystem<ManagerStates> {
     }
 
     private void addTransitionTriggers(ManagerStates transitionState, ManagerStates scoringState) {
-        addTrigger(transitionState, ManagerStates.IDLE,
+        addScopedTrigger(transitionState, ManagerStates.IDLE,
             Controllers.DRIVER_CONTROLLER::getCrossButtonPressed);
-        addTrigger(transitionState, ManagerStates.TRANSITION_L1,
+        addScopedTrigger(transitionState, ManagerStates.TRANSITION_L1,
             () -> requestedScoringState == ManagerStates.TRANSITION_L1
                 && transitionState != ManagerStates.TRANSITION_L1);
-        addTrigger(transitionState, ManagerStates.TRANSITION_L2,
+        addScopedTrigger(transitionState, ManagerStates.TRANSITION_L2,
             () -> requestedScoringState == ManagerStates.TRANSITION_L2
                 && transitionState != ManagerStates.TRANSITION_L2);
-        addTrigger(transitionState, ManagerStates.TRANSITION_L3,
+        addScopedTrigger(transitionState, ManagerStates.TRANSITION_L3,
             () -> requestedScoringState == ManagerStates.TRANSITION_L3
                 && transitionState != ManagerStates.TRANSITION_L3);
-        addTrigger(transitionState, ManagerStates.TRANSITION_L4,
+        addScopedTrigger(transitionState, ManagerStates.TRANSITION_L4,
             () -> requestedScoringState == ManagerStates.TRANSITION_L4
                 && transitionState != ManagerStates.TRANSITION_L4);
-        addTrigger(transitionState, scoringState, Elevator.getInstance()::isAtSetpoint);
+        addScopedTrigger(transitionState, scoringState, Elevator.getInstance()::isAtSetpoint);
     }
 
     private void addScoringTriggers(ManagerStates scoringState) {
-        addTrigger(scoringState, ManagerStates.IDLE,
+        addScopedTrigger(scoringState, ManagerStates.IDLE,
             () -> !Coraler.getInstance().isBeamBreakDetected());
-        addTrigger(scoringState, ManagerStates.INTAKING,
+        addScopedTrigger(scoringState, ManagerStates.INTAKING,
             Controllers.DRIVER_CONTROLLER::getCrossButtonPressed);
     }
 }

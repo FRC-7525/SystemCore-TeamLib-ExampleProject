@@ -42,7 +42,7 @@ public class ElevatorIOReal implements ElevatorIO {
     protected final TalonFX elevatorFollowerMotor = new TalonFX(FOLLOWER_CAN_ID, CAN_BUS);
 
     // Alertable Collection
-    private final AlertableCollection deviceAlerts = new AlertableCollection("Elevator")
+    protected final AlertableCollection deviceAlerts = new AlertableCollection(SUBSYSTEM_NAME)
         .withAlertable(elevatorMotor)
         .withAlertable(elevatorFollowerMotor);
 
@@ -136,10 +136,6 @@ public class ElevatorIOReal implements ElevatorIO {
             followerSupplyCurrent.getValue().in(Amps),
             followerTorqueCurrent.getValue().in(Amps),
             followerTemp.getValue().in(Celsius));
-    }
-
-    @Override
-    public void computeOutputs() {
         deviceAlerts.report();
     }
 
@@ -161,7 +157,6 @@ public class ElevatorIOReal implements ElevatorIO {
     @Override
     public void runPosition(Distance position, Voltage feedforward) {
         double conversion = ROTATION_TO_LINEAR_CONVERSION.in(Meters.per(Rotations));
-        Logger.recordOutput(SUBSYSTEM_NAME + "/PositionSetpoint", position.in(Meters));
         elevatorMotor.setControl(positionVoltageRequest.withPosition(position.in(Meters) / conversion).withFeedForward(feedforward).withSlot(0));
     }
 
@@ -172,20 +167,17 @@ public class ElevatorIOReal implements ElevatorIO {
 
     @Override
     public void zero() {
-        new Thread(
-            () -> {
-                elevatorMotor.setPosition(ZERO_DOUBLE);
-                elevatorFollowerMotor.setPosition(ZERO_DOUBLE);
-            }
-        ).start();
+        // Reset both encoders while the elevator is at the lower hard stop.
+        // Keep this synchronous so a following zeroing state cannot race ahead.
+        elevatorMotor.setPosition(ZERO_DOUBLE);
+        elevatorFollowerMotor.setPosition(ZERO_DOUBLE);
     }
 
     @Override
     public void setBrakeMode(boolean enabled) {
         Logger.recordOutput(SUBSYSTEM_NAME + "/BrakeMode", enabled);
-        new Thread(
-            () -> elevatorMotor.configNeutralMode(enabled ? NeutralModeValue.Brake : NeutralModeValue.Coast))
-        .start();
+        // Neutral mode is a configuration change, not an output command.
+        elevatorMotor.configNeutralMode(enabled ? NeutralModeValue.Brake : NeutralModeValue.Coast);
     }
 
     @Override

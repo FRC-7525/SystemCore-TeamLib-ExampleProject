@@ -2,6 +2,8 @@ package first.subsystems.Elevator;
 
 import static first.GlobalConstants.LOOP_PERIOD;
 import static first.subsystems.Elevator.ElevatorConstants.MechanicalConfiguration.ROTATION_TO_LINEAR_VELOCITY_CONVERSION;
+import static first.subsystems.Elevator.ElevatorConstants.MechanicalConfiguration.MIN_HEIGHT;
+import static first.subsystems.Elevator.ElevatorConstants.MechanicalConfiguration.MAX_HEIGHT;
 import static first.subsystems.Elevator.ElevatorConstants.SetpointConfiguration.SETPOINT_TOLERANCE;
 import static org.wpilib.units.Units.Amps;
 import static org.wpilib.units.Units.Meters;
@@ -17,13 +19,19 @@ import org.team7525.subsystem.ManagedSubsystem;
 import org.team7525.subsystem.annotations.StateAction;
 import org.wpilib.math.filter.Debouncer;
 import org.wpilib.system.Timer;
+import org.wpilib.units.measure.Distance;
 
 import com.ctre.phoenix6.SignalLogger;
 import static org.team7525.util.Zeros.*;
-import first.GlobalConstants;
 import static first.GlobalConstants.ROBOT_MODE;
+import static first.GlobalConstants.Tuning;
 import first.GlobalConstants.RobotMode;
+import first.subsystems.Elevator.ElevatorConstants.ControlsConfiguration;
 
+/**
+ * Elevator position controller and mechanism state machine.
+ * Normal states issue a target position; test states directly issue SysId or override voltages.
+ */
 public class Elevator extends ManagedSubsystem<ElevatorStates> {
     private static Elevator instance;
     private final ElevatorIO io;
@@ -31,17 +39,15 @@ public class Elevator extends ManagedSubsystem<ElevatorStates> {
     
     // Zeroing and hard stop detection
     private boolean isZeroed = false;
-    private final Debouncer hardStopDebouncer = new Debouncer(0.1, Debouncer.DebounceType.RISING);
+    private final Debouncer hardStopDebouncer = new Debouncer(ControlsConfiguration.DEBOUNCE_TIME, Debouncer.DebounceType.RISING);
     private final BooleanSupplier isHardStopped;
 
-    private LoggedTunableNumber SetpointOverride = new LoggedTunableNumber(SUBSYSTEM_NAME + "/SetpointOverride", GlobalConstants.TUNE_MODE, 0.0);
-    private static final double SYSID_RAMP_RATE_VOLTS_PER_SECOND = 1.0;
-    private static final double SYSID_STEP_VOLTS = 7.0;
-    private static final double SYSID_TIMEOUT_SECONDS = 10.0;
+    private final LoggedTunableNumber setpointOverrideMeters = new LoggedTunableNumber(SUBSYSTEM_NAME + "/Tuning/SetpointOverrideMeters", true, 0.0);
     private final Timer sysIdTimer = new Timer();
     private boolean sysIdRunning = false;
-    private boolean sysIdDynamic;
-    private boolean sysIdForward;
+    private boolean activeSysIdDynamic;
+    private boolean activeSysIdForward;
+    private boolean sysIdTimedOut;
 
     public static Elevator getInstance() {
         if (instance == null) {
@@ -72,7 +78,7 @@ public class Elevator extends ManagedSubsystem<ElevatorStates> {
         super.periodic();
         io.updateInputs(inputs, LOOP_PERIOD);
         Logger.processInputs(SUBSYSTEM_NAME, inputs);
-        if (PID_CONSTANTS.hasChanged() || FF_CONSTANTS.hasChanged()) {
+        if (Tuning.elevatorEnabled() && (PID_CONSTANTS.hasChanged() || FF_CONSTANTS.hasChanged())) {
             io.setPIDAndFF(
                 PID_CONSTANTS.getKP(),
                 PID_CONSTANTS.getKI(),
@@ -83,29 +89,45 @@ public class Elevator extends ManagedSubsystem<ElevatorStates> {
                 FF_CONSTANTS.getKG()
             );
         }
-        if (MOTION_MAGIC_CONSTANTS.hasChanged()) {
+        if (Tuning.elevatorEnabled() && MOTION_MAGIC_CONSTANTS.hasChanged()) {
             io.setMotionMagic(
                 MOTION_MAGIC_CONSTANTS.getKCruiseVelocity(),
                 MOTION_MAGIC_CONSTANTS.getKMaxAcceleration(),
                 MOTION_MAGIC_CONSTANTS.getKJerk()
             );
         }
-        io.computeOutputs();
+        io.logSimulation();
         Logger.recordOutput(SUBSYSTEM_NAME + "/ZeroPosition", isZeroed);
     }
 
     @Override
     protected void runDefaultState() {
-        if (GlobalConstants.TUNE_MODE && SetpointOverride.getAsDouble() != 0.0) {
-            io.runPosition(Meters.of(SetpointOverride.get()), ZERO_VOLTAGE);
-        } else {
-            io.runPosition(getState().getDistance(), ZERO_VOLTAGE);
-        }
+        stopSysIdOutputIfNeeded();
+        runPositionState(getRequestedPosition(), "Position");
         isZeroed = false;
     }
 
+    @StateAction("SETPOINT_OVERRIDE")
+    private void runSetpointOverride() {
+        if (!Tuning.elevatorEnabled()) {
+            io.stop();
+            setState(ElevatorStates.IDLE);
+            return;
+        }
+        stopSysIdOutputIfNeeded();
+        runPositionState(getRequestedPosition(), "SetpointOverride");
+        isZeroed = false;
+    }
+
+    private void runPositionState(Distance requestedPosition, String mode) {
+        Logger.recordOutput(SUBSYSTEM_NAME + "/Outputs/RequestedPositionMeters", requestedPosition.in(Meters));
+        Logger.recordOutput(SUBSYSTEM_NAME + "/Outputs/Mode", mode);
+        io.runPosition(requestedPosition, ZERO_VOLTAGE);
+    }
+
     @StateAction("ZEROING")
-    protected void zero() {
+    private void zero() {
+        stopSysIdOutputIfNeeded();
         if (isZeroed) {
             return; // Already zeroed (shouldn't happen, but just in case)
         } else if (isHardStopped.getAsBoolean()) {
@@ -118,32 +140,62 @@ public class Elevator extends ManagedSubsystem<ElevatorStates> {
     }
 
     @StateAction("MANUAL_CONTROL")
-    protected void manualControl() {
-        return;
+    private void manualControl() {
+        stopSysIdOutputIfNeeded();
         // runPosition(Manager.getInstance().accessManualInputs())
     }
 
-    public void runSysId(boolean dynamic, boolean forward) {
-        if (!sysIdRunning || sysIdDynamic != dynamic || sysIdForward != forward) {
+    @StateAction({
+        "SYSID_QUASISTATIC_FORWARD",
+        "SYSID_QUASISTATIC_REVERSE",
+        "SYSID_DYNAMIC_FORWARD",
+        "SYSID_DYNAMIC_REVERSE"
+    })
+    private void runSysIdState() {
+        boolean dynamic = getState() == ElevatorStates.SYSID_DYNAMIC_FORWARD
+            || getState() == ElevatorStates.SYSID_DYNAMIC_REVERSE;
+        boolean forward = getState() == ElevatorStates.SYSID_QUASISTATIC_FORWARD
+            || getState() == ElevatorStates.SYSID_DYNAMIC_FORWARD;
+
+        if (sysIdTimedOut && activeSysIdDynamic == dynamic && activeSysIdForward == forward) return;
+        if (!sysIdRunning || activeSysIdDynamic != dynamic || activeSysIdForward != forward) {
             sysIdRunning = true;
-            sysIdDynamic = dynamic;
-            sysIdForward = forward;
+            sysIdTimedOut = false;
+            activeSysIdDynamic = dynamic;
+            activeSysIdForward = forward;
             sysIdTimer.restart();
-            SignalLogger.writeString("state", (dynamic ? "dynamic" : "quasistatic") + (forward ? "-forward" : "-reverse"));
+            SignalLogger.writeString("state", (activeSysIdDynamic ? "dynamic" : "quasistatic") + (activeSysIdForward ? "-forward" : "-reverse"));
         }
 
-        if (sysIdTimer.hasElapsed(SYSID_TIMEOUT_SECONDS)) {
-            stopSysId();
+        if (sysIdTimer.hasElapsed(ControlsConfiguration.SysIDConstants.TIMEOUT_SECONDS)) {
+            sysIdTimedOut = true;
+            stopSysIdOutputIfNeeded();
             return;
         }
 
-        double magnitude = dynamic
-            ? SYSID_STEP_VOLTS
-            : Math.min(SYSID_STEP_VOLTS, sysIdTimer.get() * SYSID_RAMP_RATE_VOLTS_PER_SECOND);
-        io.runVoltage(Volts.of((forward ? 1.0 : -1.0) * magnitude));
+        double magnitude = activeSysIdDynamic
+            ? ControlsConfiguration.SysIDConstants.STEP_VOLTS
+            : Math.min(ControlsConfiguration.SysIDConstants.STEP_VOLTS, sysIdTimer.get() * ControlsConfiguration.SysIDConstants.RAMP_RATE_VOLTS_PER_SECOND);
+        double requestedVolts = (activeSysIdForward ? 1.0 : -1.0) * magnitude;
+        Logger.recordOutput(SUBSYSTEM_NAME + "/Mode", "SysId");
+        Logger.recordOutput(SUBSYSTEM_NAME + "/SysIdRequestedVoltageVolts", requestedVolts);
+        Logger.recordOutput(SUBSYSTEM_NAME + "/SysId/PositionMeters", inputs.primaryMotorData.positionMeters());
+        Logger.recordOutput(SUBSYSTEM_NAME + "/SysId/VelocityMetersPerSecond", inputs.primaryMotorData.velocityMetersPerSec());
+        Logger.recordOutput(SUBSYSTEM_NAME + "/SysId/AppliedVoltageVolts", inputs.primaryMotorData.appliedVoltageVolts());
+        io.runVoltage(Volts.of(requestedVolts));
     }
 
-    public void stopSysId() {
+    @Override
+    protected void stateExit() {
+        if (getState().name().startsWith("SYSID_")) {
+            stopSysIdOutputIfNeeded();
+            sysIdTimedOut = false;
+        } else if (getState() == ElevatorStates.SETPOINT_OVERRIDE) {
+            io.stop();
+        }
+    }
+
+    private void stopSysIdOutputIfNeeded() {
         if (sysIdRunning) {
             io.stop();
             sysIdRunning = false;
@@ -153,9 +205,43 @@ public class Elevator extends ManagedSubsystem<ElevatorStates> {
     }
 
     public boolean isAtSetpoint() {
+        if (getState().getDistance() == null && getState() != ElevatorStates.SETPOINT_OVERRIDE) return false;
         double positionErrorMeters = Math.abs(
-            inputs.primaryMotorData.positionMeters() - getState().getDistance().in(Meters)
+            inputs.primaryMotorData.positionMeters() - getRequestedPosition().in(Meters)
         );
         return positionErrorMeters <= SETPOINT_TOLERANCE.in(Meters);
+    }
+
+    /** Most recently sampled elevator position, in meters. */
+    public double getPositionMeters() {
+        return inputs.primaryMotorData.positionMeters();
+    }
+
+    /** Most recently sampled elevator velocity, in meters per second. */
+    public double getVelocityMetersPerSecond() {
+        return inputs.primaryMotorData.velocityMetersPerSec();
+    }
+
+    /** Most recently sampled primary motor output voltage. */
+    public double getAppliedVoltageVolts() {
+        return inputs.primaryMotorData.appliedVoltageVolts();
+    }
+
+    /** Current commanded target, in meters; null for states without a position target. */
+    public Double getRequestedPositionMeters() {
+        Distance requestedPosition = getRequestedPosition();
+        return requestedPosition == null ? null : requestedPosition.in(Meters);
+    }
+
+    private Distance getRequestedPosition() {
+        if (getState() == ElevatorStates.SETPOINT_OVERRIDE) {
+            if (!Tuning.elevatorEnabled()) return MIN_HEIGHT;
+            double boundedMeters = Math.max(
+                MIN_HEIGHT.in(Meters),
+                Math.min(MAX_HEIGHT.in(Meters), setpointOverrideMeters.get())
+            );
+            return Meters.of(boundedMeters);
+        }
+        return getState().getDistance();
     }
 }

@@ -35,7 +35,8 @@ public interface ElevatorIO {
 
     default void updateInputs(ElevatorIOInputsAutoLogged inputs, double dt) {}
 
-    default void computeOutputs() {}
+    // Simulation-only visualization hook; does not issue actuator commands.
+    default void logSimulation() {}
 
     default void runVoltage(Voltage volts) {}
 

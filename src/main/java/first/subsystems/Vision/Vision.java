@@ -36,7 +36,7 @@ public class Vision implements Mechanism {
         this.disconnectedAlerts = new Alert[io.length];
         for (int i = 0; i < io.length; i++) {
             this.inputs[i] = new VisionIOInputsAutoLogged();
-            this.disconnectedAlerts[i] = new Alert("visionDisconnect + " + i, "VisionIO " + i + " disconnected", Level.MEDIUM);
+            this.disconnectedAlerts[i] = new Alert("Vision/Camera" + i + "Disconnected", "Vision camera " + i + " is disconnected", Level.MEDIUM);
         }
     }
 
@@ -56,7 +56,7 @@ public class Vision implements Mechanism {
     private static VisionIO createCameraIO(String name, Transform3d robotToCamera) {
         return switch (ROBOT_MODE) {
             case REAL -> new VisionIOPhotonVision(name, robotToCamera);
-            case SIM -> new VisionIOPhotonVisionSim(name, robotToCamera);
+            case SIM -> new VisionIO() {};
             case REPLAY -> new VisionIO() {};
         };
     }
@@ -66,7 +66,7 @@ public class Vision implements Mechanism {
         public void addVisionMeasurement(
             Pose2d visionRobotPoseMeters,
             double timestampSeconds,
-            Matrix<N3, N1> visionMeaseurementStdDevs
+            Matrix<N3, N1> visionMeasurementStdDevs
         );
     }
 
@@ -80,7 +80,7 @@ public class Vision implements Mechanism {
 
     public void periodic() {
         if (ROBOT_MODE == RobotMode.SIM) {
-            VisionIOPhotonVisionSim.updateSimulation(Drive.getInstance().getPose());
+            //VisionIOPhotonVisionSim.updateSimulation(Drive.getInstance().getPose());
         }
         for (int i = 0; i < io.length; i++) {
             io[i].updateInputs(inputs[i]);
@@ -144,7 +144,7 @@ public class Vision implements Mechanism {
 
                 visionConsumer.addVisionMeasurement(
                     observation.pose().toPose2d(), 
-                    observation.timestamp(), 
+                    observation.timestamp(),
                     VecBuilder.fill(linearStdDev, linearStdDev, angularStdDev)
                 );
             }

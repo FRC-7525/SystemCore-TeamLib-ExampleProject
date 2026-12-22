@@ -4,95 +4,45 @@
 
 package first;
 
-import org.littletonrobotics.junction.LoggedRobot;
+import org.littletonrobotics.junction.LoggedOpModeRobot;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 import org.team7525.io.StatusSignalRefresher;
+import first.subsystems.Manager.TestControls;
 
 /**
- * The methods in this class are called automatically corresponding to each
- * mode, as described in
- * the TimedRobot documentation. If you change the name of this class or the
- * package after creating
- * this project, you must also update the manifest file in the resource
- * directory.
+ * The methods in this class are called automatically by the 2027 OpMode framework.
+ * Hardware is shared across all opmodes through the singleton supersystem.
  */
-public class Robot extends LoggedRobot {
-  private final Supersystem supersystem = Supersystem.getInstance();
+public class Robot extends LoggedOpModeRobot {
+    private final Supersystem supersystem = Supersystem.getInstance();
 
-  /** Called once at the beginning of the robot program. */
-  public Robot() {
-    Logger.addDataReceiver(new WPILOGWriter()); // Log to a USB stick ("/U/logs")
-    Logger.addDataReceiver(new NT4Publisher()); // Publish data to NetworkTables
-    Logger.start(); // Start logging! No more data receivers, replay sources, or metadata values may
-                    // be added.
-    StatusSignalRefresher.getInstance().finalizeStatusSignals();
-  }
+    public Robot() {
+        Logger.addDataReceiver(new WPILOGWriter()); // Log to a USB stick ("/U/logs")
+        Logger.addDataReceiver(new NT4Publisher()); // Publish data to NetworkTables
+        Logger.start();                             // Start logging! No more data receivers, replay sources, or metadata values may
+                                                    // be added.
+        StatusSignalRefresher.getInstance().finalizeStatusSignals(); // Finalize the status signals to prevent any further modifications to the status signal list.
+    }
 
-  /** This function is run once each time the robot enters autonomous mode. */
-  @Override
-  public void autonomousInit() {
-  }
+    /*
+     * This is the main 20 ms robot loop. StatusSignalRefresher makes sensor values
+     * available before Supersystem asks each subsystem to update and run its state action.
+     */
+    @Override
+    public void robotPeriodic() {
+        // Refresh status signals before running the supersystem periodic method so that the latest values are available to subsystems.
+        StatusSignalRefresher.getInstance().refreshStatusSignals();
+        // Run the supersystem periodic method to update all subsystems and their inputs/states.
+        // This also calls the afterPeriodic method of each subsystem to update their outputs based on their current states.
+        supersystem.periodic();
+    }
 
-  /** This function is called periodically during autonomous. */
-  @Override
-  public void autonomousPeriodic() {
-
-  }
-
-  /**
-   * This function is called once each time the robot enters teleoperated mode.
-   */
-  @Override
-  public void teleopInit() {
-  }
-
-  /** This function is called periodically during teleoperated mode. */
-  @Override
-  public void teleopPeriodic() {
-  }
-
-  /** This function is called once each time the robot enters utility mode. */
-  @Override
-  public void utilityInit() {
-  }
-
-  /** This function is called periodically during utility mode. */
-  @Override
-  public void utilityPeriodic() {
-  }
-
-  @Override
-  public void robotPeriodic() {
-    StatusSignalRefresher.getInstance().refreshStatusSignals();
-    supersystem.periodic();
-    supersystem.afterPeriodic();
-    // if (controller.getL1Button()) {
-    // SignalLogger.start();
-    // }
-    // if (controller.getR1Button()) {
-    // SignalLogger.stop();
-    // }
-    // if (controller.getTriangleButton()) {
-    // elevator.runSysId(false, true);
-    // } else if (controller.getCircleButton()) {
-    // elevator.runSysId(false, false);
-    // } else if (controller.getSquareButton()) {
-    // elevator.runSysId(true, true);
-    // } else if (controller.getCrossButton()) {
-    // elevator.runSysId(true, false);
-    // } else {
-    // elevator.stopSysId();
-    // }
-    // if (controller.getAButtonPressed()) {
-    // elevator.setState(ElevatorStates.L1);
-    // } else if (controller.getBButtonPressed()) {
-    // elevator.setState(ElevatorStates.L2);
-    // } else if (controller.getXButtonPressed()) {
-    // elevator.setState(ElevatorStates.L3);
-    // } else if (controller.getYButtonPressed()) {
-    // elevator.setState(ElevatorStates.L4);
-    // }
-  }
+    @Override
+    public void disabledInit() {
+        // Test outputs must stop as soon as the robot is disabled.
+        // The selected Utility OpMode may keep its tuning/SysId scope while disabled.
+        TestControls.getInstance().emergencyStop();
+    }
 }
